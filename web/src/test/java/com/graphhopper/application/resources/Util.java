@@ -15,27 +15,24 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-
 package com.graphhopper.application.resources;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.graphhopper.application.util.HttpEntity;
+import com.graphhopper.application.util.HttpTarget;
 import com.graphhopper.util.BodyAndStatus;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.client.WebTarget;
-import jakarta.ws.rs.core.Response;
-
 public class Util {
-    public static BodyAndStatus getWithStatus(WebTarget webTarget) {
-        try (Response response = webTarget.request().get()) {
+
+    public static BodyAndStatus getWithStatus(HttpTarget target) {
+        try (HttpTarget.Response response = target.request().get()) {
             return new BodyAndStatus(response.readEntity(JsonNode.class), response.getStatus());
         }
     }
 
-    public static BodyAndStatus postWithStatus(WebTarget webTarget, String json) {
-        try (Response response = webTarget.request().post(Entity.json(json))) {
+    public static BodyAndStatus postWithStatus(HttpTarget target, String json) {
+        try (HttpTarget.Response response = target.request().post(HttpEntity.json(json))) {
             return new BodyAndStatus(response.readEntity(JsonNode.class), response.getStatus());
         }
     }
-
 }

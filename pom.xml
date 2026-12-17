@@ -71,13 +71,18 @@
     </modules>
     <dependencyManagement>
         <dependencies>
-            <!-- provides compatible versions for jackson, guava, slf4j etc. -->
+            <!-- provides compatible versions for jackson, slf4j, logback, junit etc. -->
             <dependency>
-                <groupId>io.dropwizard</groupId>
-                <artifactId>dropwizard-dependencies</artifactId>
-                <version>4.0.16</version>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>3.5.0</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>33.4.8-jre</version>
             </dependency>
             <dependency>
                 <groupId>com.graphhopper.external</groupId>

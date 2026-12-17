@@ -15,25 +15,49 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-
 package com.graphhopper.http;
 
-import jakarta.annotation.Priority;
-import jakarta.ws.rs.Priorities;
-import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.container.ContainerRequestFilter;
-import jakarta.ws.rs.container.PreMatching;
-import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
 
-@PreMatching
-@Priority(Priorities.HEADER_DECORATOR)
-public class TypeGPXFilter implements ContainerRequestFilter {
+import java.io.IOException;
+import java.util.Collections;
+import java.util.Enumeration;
+
+/**
+ * If the {@code ?type=gpx} parameter is present, the client asked for GPX even though it did not
+ * negotiate it, so the request is handed on with an Accept header that says so.
+ */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 10)
+public class TypeGPXFilter extends OncePerRequestFilter {
 
     @Override
-    public void filter(ContainerRequestContext rc) {
-        String maybeType = rc.getUriInfo().getQueryParameters().getFirst("type");
-        if (maybeType != null && maybeType.equals("gpx")) {
-            rc.getHeaders().putSingle(HttpHeaders.ACCEPT, "application/gpx+xml");
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        if ("gpx".equals(request.getParameter("type"))) {
+            chain.doFilter(new HttpServletRequestWrapper(request) {
+                @Override
+                public String getHeader(String name) {
+                    return "Accept".equalsIgnoreCase(name) ? "application/gpx+xml" : super.getHeader(name);
+                }
+
+                @Override
+                public Enumeration<String> getHeaders(String name) {
+                    return "Accept".equalsIgnoreCase(name)
+                            ? Collections.enumeration(Collections.singletonList("application/gpx+xml"))
+                            : super.getHeaders(name);
+                }
+            }, response);
+        } else {
+            chain.doFilter(request, response);
         }
     }
 }

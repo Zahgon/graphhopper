@@ -15,31 +15,15 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-
 package com.graphhopper.http;
 
-import io.dropwizard.jersey.params.AbstractParam;
+/**
+ * A query parameter was absent or malformed in a way the original answered with the JSON error
+ * document (the envelope with a message and a hint per error), not with the exception envelope.
+ */
+public class ParameterValidationException extends RuntimeException {
 
-import java.time.OffsetDateTime;
-
-public class OffsetDateTimeParam extends AbstractParam<OffsetDateTime> {
-    public OffsetDateTimeParam(String input) {
-        super(input);
-    }
-
-    public OffsetDateTimeParam(String input, String parameterName) {
-        super(input, parameterName);
-    }
-
-    @Override
-    protected String errorMessage(Exception e) {
-        return "%s must be in a ISO-8601 format.";
-    }
-
-    @Override
-    protected OffsetDateTime parse(String input) {
-        if (input == null)
-            return null;
-        return OffsetDateTime.parse(input);
+    public ParameterValidationException(String message) {
+        super(message);
     }
 }

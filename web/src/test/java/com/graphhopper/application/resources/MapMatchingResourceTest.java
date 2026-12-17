@@ -18,13 +18,15 @@
 package com.graphhopper.application.resources;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.graphhopper.application.GraphHopperApplication;
 import com.graphhopper.application.GraphHopperServerConfiguration;
+import com.graphhopper.application.util.HttpTarget.Response;
+import com.graphhopper.application.util.SpringAppExtension;
+import com.graphhopper.application.util.SpringExtensionsSupport;
 import com.graphhopper.jackson.ResponsePathDeserializerHelper;
 import com.graphhopper.routing.TestProfiles;
 import com.graphhopper.util.Helper;
-import io.dropwizard.testing.junit5.DropwizardAppExtension;
-import io.dropwizard.testing.junit5.DropwizardExtensionsSupport;
+import java.io.File;
+import java.util.Arrays;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,25 +35,23 @@ import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
-import java.io.File;
-import java.util.Arrays;
-
+import com.graphhopper.application.util.HttpEntity;
+import com.graphhopper.application.util.HttpTarget;
 import static com.graphhopper.application.util.TestUtils.clientTarget;
+import static com.graphhopper.application.util.TestUtils.serverConfiguration;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * @author Peter Karich
  */
-@ExtendWith(DropwizardExtensionsSupport.class)
+@ExtendWith(SpringExtensionsSupport.class)
 public class MapMatchingResourceTest {
 
     private static final String DIR = "../target/mapmatchingtest";
-    public static final DropwizardAppExtension<GraphHopperServerConfiguration> app = new DropwizardAppExtension<>(GraphHopperApplication.class, createConfig());
+    public static final SpringAppExtension app = new SpringAppExtension(createConfig());
 
     private static GraphHopperServerConfiguration createConfig() {
-        GraphHopperServerConfiguration config = new GraphHopperServerConfiguration();
+        GraphHopperServerConfiguration config = serverConfiguration();
         config.getGraphHopperConfiguration().
                 putObject("datareader.file", "../map-matching/files/leipzig_germany.osm.pbf").
                 putObject("import.osm.ignored_highways", "").
@@ -72,7 +72,7 @@ public class MapMatchingResourceTest {
     public void testGPX() {
         JsonNode json = clientTarget(app, "/match?profile=fast_car")
                 .request()
-                .post(Entity.xml(getClass().getResourceAsStream("/tour2-with-loop.gpx")), JsonNode.class);
+                .post(HttpEntity.xml(getClass().getResourceAsStream("/tour2-with-loop.gpx")), JsonNode.class);
         JsonNode path = json.get("paths").get(0);
 
         LineString expectedGeometry = readWktLineString("LINESTRING (12.3607 51.34365, 12.36418 51.34443, 12.36379 51.34538, 12.36082 51.34471, 12.36188 51.34278)");
@@ -89,7 +89,7 @@ public class MapMatchingResourceTest {
         WKTReader wktReader = new WKTReader();
         final JsonNode json = clientTarget(app, "/match?profile=fast_bike")
                 .request()
-                .post(Entity.xml(getClass().getResourceAsStream("another-tour-with-loop.gpx")), JsonNode.class);
+                .post(HttpEntity.xml(getClass().getResourceAsStream("another-tour-with-loop.gpx")), JsonNode.class);
         JsonNode path = json.get("paths").get(0);
 
         LineString expectedGeometry = (LineString) wktReader.read("LINESTRING (12.3607 51.34365, 12.36418 51.34443, 12.36379 51.34538, 12.36082 51.34471, 12.36188 51.34278)");
@@ -104,7 +104,7 @@ public class MapMatchingResourceTest {
     public void testGPX10() {
         JsonNode json = clientTarget(app, "/match?profile=fast_car")
                 .request()
-                .post(Entity.xml(getClass().getResourceAsStream("gpxv1_0.gpx")), JsonNode.class);
+                .post(HttpEntity.xml(getClass().getResourceAsStream("gpxv1_0.gpx")), JsonNode.class);
         assertFalse(json.get("paths").isEmpty());
     }
 
@@ -112,7 +112,7 @@ public class MapMatchingResourceTest {
     public void testEmptyGPX() {
         try (Response response = clientTarget(app, "/match?profile=fast_car")
                 .request()
-                .buildPost(Entity.xml(getClass().getResourceAsStream("test-only-wpt.gpx")))
+                .buildPost(HttpEntity.xml(getClass().getResourceAsStream("test-only-wpt.gpx")))
                 .invoke()) {
             assertEquals(400, response.getStatus());
             JsonNode json = response.readEntity(JsonNode.class);

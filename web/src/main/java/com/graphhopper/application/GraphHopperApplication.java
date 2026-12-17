@@ -19,38 +19,50 @@ package com.graphhopper.application;
 
 import com.graphhopper.application.cli.ImportCommand;
 import com.graphhopper.application.cli.MatchCommand;
-import com.graphhopper.application.resources.RootResource;
-import com.graphhopper.http.CORSFilter;
-import com.graphhopper.http.GraphHopperBundle;
-import com.graphhopper.navigation.NavigateResource;
-import io.dropwizard.assets.AssetsBundle;
-import io.dropwizard.core.Application;
-import io.dropwizard.core.setup.Bootstrap;
-import io.dropwizard.core.setup.Environment;
+import com.graphhopper.application.util.ServerConfigLoader;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-import jakarta.servlet.DispatcherType;
-import java.util.EnumSet;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
-public final class GraphHopperApplication extends Application<GraphHopperServerConfiguration> {
+/**
+ * The GraphHopper web application, now served by Spring Boot.
+ *
+ * <p>The command line keeps the shape of the original: {@code server <config>},
+ * {@code import <config>} and {@code match --file <config> --profile <name> <gpx>...}.
+ */
+@SpringBootApplication(scanBasePackages = "com.graphhopper")
+public class GraphHopperApplication {
 
     public static void main(String[] args) throws Exception {
-        new GraphHopperApplication().run(args);
+        if (args.length == 0) {
+            System.err.println("usage: server <config.yml> | import <config.yml> | match --file <config.yml> --profile <name> <gpx>...");
+            System.exit(1);
+        }
+        switch (args[0]) {
+            case "server" -> runServer(args);
+            case "import" -> new ImportCommand().run(ServerConfigLoader.load(Path.of(args[1])).configuration());
+            case "match" -> new MatchCommand().run(Arrays.copyOfRange(args, 1, args.length));
+            default -> {
+                System.err.println("unknown command: " + args[0]);
+                System.exit(1);
+            }
+        }
     }
 
-    @Override
-    public void initialize(Bootstrap<GraphHopperServerConfiguration> bootstrap) {
-        bootstrap.addBundle(new GraphHopperBundle());
-        bootstrap.addCommand(new ImportCommand());
-        bootstrap.addCommand(new MatchCommand());
-        bootstrap.addBundle(new AssetsBundle("/com/graphhopper/maps/", "/maps/", "index.html"));
-        // see this link even though its outdated?! // https://www.webjars.org/documentation#dropwizard
-        bootstrap.addBundle(new AssetsBundle("/META-INF/resources/webjars", "/webjars/", null, "webjars"));
-    }
-
-    @Override
-    public void run(GraphHopperServerConfiguration configuration, Environment environment) {
-        environment.jersey().register(new RootResource());
-        environment.jersey().register(NavigateResource.class);
-        environment.servlets().addFilter("cors", CORSFilter.class).addMappingForUrlPatterns(EnumSet.allOf(DispatcherType.class), false, "*");
+    private static void runServer(String[] args) throws IOException {
+        Path config = Path.of(args[1]);
+        ServerConfigLoader.Loaded loaded = ServerConfigLoader.load(config);
+        SpringApplication application = new SpringApplication(GraphHopperApplication.class);
+        Map<String, Object> defaults = new HashMap<>();
+        defaults.put("server.port", loaded.applicationPort());
+        defaults.put("graphhopper.config", config.toAbsolutePath().toString());
+        defaults.put("gtfs.enabled", String.valueOf(loaded.graphHopper().has("gtfs.file")));
+        application.setDefaultProperties(defaults);
+        application.run();
     }
 }

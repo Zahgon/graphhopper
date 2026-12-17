@@ -29,18 +29,23 @@ import com.graphhopper.util.exceptions.PointNotFoundException;
 import com.graphhopper.util.shapes.GHPoint;
 import com.graphhopper.util.shapes.GHPoint3D;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.MediaType;
 import java.util.List;
 
 /**
  * @author svantulden
  * @author Michael Zilske
  */
-@Path("nearest")
-@Produces(MediaType.APPLICATION_JSON)
+@RestController
+@RequestMapping("nearest")
 public class NearestResource {
 
     private final DistanceCalc calc = DistanceCalcEarth.DIST_EARTH;
@@ -65,8 +70,8 @@ public class NearestResource {
         }
     }
 
-    @GET
-    public Response doGet(@QueryParam("point") GHPoint point, @QueryParam("elevation") @DefaultValue("false") boolean elevation) {
+    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
+    public Response doGet(@RequestParam("point") GHPoint point, @RequestParam(name = "elevation", defaultValue = "false") boolean elevation) {
         Snap snap = index.findClosest(point.lat, point.lon, EdgeFilter.ALL_EDGES);
         if (snap.isValid()) {
             GHPoint3D snappedPoint = snap.getSnappedPoint();

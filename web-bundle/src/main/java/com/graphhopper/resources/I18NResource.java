@@ -22,16 +22,21 @@ import com.graphhopper.util.Translation;
 import com.graphhopper.util.TranslationMap;
 
 import jakarta.inject.Inject;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.MediaType;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import java.util.Locale;
 import java.util.Map;
 
 /**
  * @author Peter Karich
  */
-@Path("i18n")
-@Produces(MediaType.APPLICATION_JSON)
+@RestController
+@RequestMapping("i18n")
 public class I18NResource {
 
     private final TranslationMap map;
@@ -48,16 +53,15 @@ public class I18NResource {
         public Map<String, String> defaultTr;
     }
 
-    @GET
-    public Response getFromHeader(@HeaderParam("Accept-Language") String acceptLang) {
+    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
+    public Response getFromHeader(@RequestHeader(value = "Accept-Language", required = false) String acceptLang) {
         if (acceptLang == null)
             return get("");
         return get(acceptLang.split(",")[0]);
     }
 
-    @GET
-    @Path("/{locale}")
-    public Response get(@PathParam("locale") String locale) {
+    @GetMapping(value = "/{locale}", produces = MediaType.APPLICATION_JSON_VALUE)
+    public Response get(@PathVariable("locale") String locale) {
         Translation tr = map.get(locale);
         Response json = new Response();
         if (tr != null && !Locale.US.equals(tr.getLocale())) {

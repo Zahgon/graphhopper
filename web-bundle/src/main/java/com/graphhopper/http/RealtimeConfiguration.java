@@ -19,7 +19,6 @@
 package com.graphhopper.http;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.dropwizard.client.HttpClientConfiguration;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -28,10 +27,11 @@ import java.util.List;
 
 public class RealtimeConfiguration {
 
-    @Valid
-    @NotNull
     @JsonProperty
-    private HttpClientConfiguration httpClient = new HttpClientConfiguration();
+    private int connectTimeoutMillis = 5_000;
+
+    @JsonProperty
+    private int readTimeoutMillis = 30_000;
 
     @JsonProperty
     private List<FeedConfiguration> feeds = new ArrayList<>();
@@ -40,7 +40,11 @@ public class RealtimeConfiguration {
         return feeds;
     }
 
-    public HttpClientConfiguration getHttpClientConfiguration() {
-        return httpClient;
+    public int getConnectTimeoutMillis() {
+        return connectTimeoutMillis;
+    }
+
+    public int getReadTimeoutMillis() {
+        return readTimeoutMillis;
     }
 }

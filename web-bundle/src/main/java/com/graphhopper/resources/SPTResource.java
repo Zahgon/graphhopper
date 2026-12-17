@@ -2,7 +2,6 @@ package com.graphhopper.resources;
 
 import com.graphhopper.GraphHopper;
 import com.graphhopper.config.Profile;
-import com.graphhopper.http.GHPointParam;
 import com.graphhopper.http.ProfileResolver;
 import com.graphhopper.isochrone.algorithm.ShortestPathTree;
 import com.graphhopper.routing.ev.*;
@@ -22,11 +21,15 @@ import org.slf4j.LoggerFactory;
 
 import jakarta.inject.Inject;
 import jakarta.validation.constraints.NotNull;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.StreamingOutput;
-import jakarta.ws.rs.core.UriInfo;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
@@ -41,7 +44,8 @@ import static com.graphhopper.util.Parameters.Details.STREET_NAME;
 /**
  * This resource provides the entire shortest path tree as response. In a simple CSV format discussed at #1577.
  */
-@Path("spt")
+@RestController
+@RequestMapping("spt")
 public class SPTResource {
 
     private static final Logger logger = LoggerFactory.getLogger(SPTResource.class);
@@ -67,19 +71,20 @@ public class SPTResource {
 
     // Annotating this as application/json because errors come out as json, and
     // IllegalArgumentExceptions are not mapped to a fixed mediatype, because in RouteResource, it could be GPX.
-    @GET
-    @Produces({"text/csv", "application/json"})
-    public Response doGet(
-            @Context UriInfo uriInfo,
-            @QueryParam("profile") String profileName,
-            @QueryParam("reverse_flow") @DefaultValue("false") boolean reverseFlow,
-            @QueryParam("point") @NotNull GHPointParam point,
-            @QueryParam("columns") String columnsParam,
-            @QueryParam("time_limit") @DefaultValue("600") OptionalLong timeLimitInSeconds,
-            @QueryParam("distance_limit") @DefaultValue("-1") OptionalLong distanceInMeter) {
+    @GetMapping(produces = {"text/csv", "application/json"})
+    public ResponseEntity<StreamingResponseBody> doGet(
+            HttpServletRequest uriInfo,
+            @RequestParam(value = "profile", required = false) String profileName,
+            @RequestParam(name = "reverse_flow", defaultValue = "false") boolean reverseFlow,
+            @RequestParam(name = "point", required = false) GHPoint point,
+            @RequestParam(value = "columns", required = false) String columnsParam,
+            @RequestParam(name = "time_limit", defaultValue = "600") OptionalLong timeLimitInSeconds,
+            @RequestParam(name = "distance_limit", defaultValue = "-1") OptionalLong distanceInMeter) {
+        if (point == null)
+            throw new com.graphhopper.http.ParameterValidationException("query param point must not be null");
         StopWatch sw = new StopWatch().start();
         PMap hintsMap = new PMap();
-        RouteResource.initHints(hintsMap, uriInfo.getQueryParameters());
+        RouteResource.initHints(hintsMap, uriInfo.getParameterMap());
         hintsMap.putObject(Parameters.CH.DISABLE, true);
         hintsMap.putObject(Parameters.Landmark.DISABLE, true);
 
@@ -95,7 +100,7 @@ public class SPTResource {
         BaseGraph graph = graphHopper.getBaseGraph();
         Weighting weighting = graphHopper.createWeighting(profile, hintsMap);
         BooleanEncodedValue inSubnetworkEnc = graphHopper.getEncodingManager().getBooleanEncodedValue(Subnetwork.key(profileName));
-        Snap snap = locationIndex.findClosest(point.get().lat, point.get().lon, new DefaultSnapFilter(weighting, inSubnetworkEnc));
+        Snap snap = locationIndex.findClosest(point.lat, point.lon, new DefaultSnapFilter(weighting, inSubnetworkEnc));
         if (!snap.isValid())
             throw new IllegalArgumentException("Point not found:" + point);
         QueryGraph queryGraph = QueryGraph.create(graph, snap);
@@ -126,7 +131,7 @@ public class SPTResource {
                 pathDetails.put(col, encodingManager.getEncodedValue(col, EncodedValue.class));
         }
 
-        StreamingOutput out = output -> {
+        StreamingResponseBody out = output -> {
             try (Writer writer = new BufferedWriter(new OutputStreamWriter(output, Helper.UTF_CS))) {
                 StringBuilder sb = new StringBuilder();
                 for (String col : columns) {
@@ -220,13 +225,13 @@ public class SPTResource {
                     }
                 });
 
-                logger.info("took: " + sw.stop().getSeconds() + ", visited nodes:" + shortestPathTree.getVisitedNodes() + ", " + uriInfo.getQueryParameters());
+                logger.info("took: " + sw.stop().getSeconds() + ", visited nodes:" + shortestPathTree.getVisitedNodes() + ", " + uriInfo.getParameterMap());
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
         };
         // Give media type explicitly since we are annotating CSV and JSON, because error messages are JSON.
-        return Response.ok(out).type("text/csv").build();
+        return ResponseEntity.ok().contentType(MediaType.valueOf("text/csv")).body(out);
     }
 
     private IsoLabelWithCoordinates isoLabelWithCoordinates(NodeAccess na, ShortestPathTree.IsoLabel label) {

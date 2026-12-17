@@ -18,16 +18,19 @@
 package com.graphhopper.application.resources;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.graphhopper.application.GraphHopperApplication;
 import com.graphhopper.application.GraphHopperServerConfiguration;
+import com.graphhopper.application.util.HttpTarget.Response;
+import com.graphhopper.application.util.SpringAppExtension;
+import com.graphhopper.application.util.SpringExtensionsSupport;
 import com.graphhopper.config.CHProfile;
 import com.graphhopper.config.LMProfile;
 import com.graphhopper.jackson.ResponsePathDeserializerHelper;
 import com.graphhopper.routing.TestProfiles;
 import com.graphhopper.util.Helper;
 import com.graphhopper.util.TurnCostsConfig;
-import io.dropwizard.testing.junit5.DropwizardAppExtension;
-import io.dropwizard.testing.junit5.DropwizardExtensionsSupport;
+import java.io.File;
+import java.util.Arrays;
+import java.util.Collections;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -37,26 +40,23 @@ import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.Response;
-import java.io.File;
-import java.util.Arrays;
-import java.util.Collections;
-
+import com.graphhopper.application.util.HttpEntity;
+import com.graphhopper.application.util.HttpTarget;
 import static com.graphhopper.application.util.TestUtils.clientTarget;
+import static com.graphhopper.application.util.TestUtils.serverConfiguration;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * @author easbar
  */
-@ExtendWith(DropwizardExtensionsSupport.class)
+@ExtendWith(SpringExtensionsSupport.class)
 public class MapMatchingResourceTurnCostsTest {
 
     private static final String DIR = "../target/mapmatchingtest";
-    public static final DropwizardAppExtension<GraphHopperServerConfiguration> app = new DropwizardAppExtension<>(GraphHopperApplication.class, createConfig());
+    public static final SpringAppExtension app = new SpringAppExtension(createConfig());
 
     private static GraphHopperServerConfiguration createConfig() {
-        GraphHopperServerConfiguration config = new GraphHopperServerConfiguration();
+        GraphHopperServerConfiguration config = serverConfiguration();
         config.getGraphHopperConfiguration().
                 putObject("datareader.file", "../map-matching/files/leipzig_germany.osm.pbf").
                 putObject("import.osm.ignored_highways", "").
@@ -103,7 +103,7 @@ public class MapMatchingResourceTurnCostsTest {
     public void errorOnUnknownProfile() {
         try (Response response = clientTarget(app, "/match?profile=xyz")
                 .request()
-                .buildPost(Entity.xml(getClass().getResourceAsStream("another-tour-with-loop.gpx")))
+                .buildPost(HttpEntity.xml(getClass().getResourceAsStream("another-tour-with-loop.gpx")))
                 .invoke()) {
             JsonNode json = response.readEntity(JsonNode.class);
             assertTrue(json.has("message"), json.toString());
@@ -115,7 +115,7 @@ public class MapMatchingResourceTurnCostsTest {
     private void runCar(String urlParams) {
         JsonNode json = clientTarget(app, "/match?" + urlParams)
                 .request()
-                .post(Entity.xml(getClass().getResourceAsStream("another-tour-with-loop.gpx")), JsonNode.class);
+                .post(HttpEntity.xml(getClass().getResourceAsStream("another-tour-with-loop.gpx")), JsonNode.class);
         assertFalse(json.has("message"), json.toString());
         JsonNode path = json.get("paths").get(0);
 
@@ -131,7 +131,7 @@ public class MapMatchingResourceTurnCostsTest {
     private void runBike(String urlParams) {
         JsonNode json = clientTarget(app, "/match?" + urlParams)
                 .request()
-                .post(Entity.xml(getClass().getResourceAsStream("another-tour-with-loop.gpx")), JsonNode.class);
+                .post(HttpEntity.xml(getClass().getResourceAsStream("another-tour-with-loop.gpx")), JsonNode.class);
         assertFalse(json.has("message"), json.toString());
         JsonNode path = json.get("paths").get(0);
 

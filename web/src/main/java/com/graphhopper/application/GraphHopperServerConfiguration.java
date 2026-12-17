@@ -17,32 +17,27 @@
  */
 package com.graphhopper.application;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.graphhopper.GraphHopperConfig;
-import com.graphhopper.http.GraphHopperBundleConfiguration;
 import com.graphhopper.http.RealtimeConfiguration;
-import io.dropwizard.core.Configuration;
 
-import jakarta.validation.constraints.NotNull;
+/**
+ * The runtime configuration of the web application: the GraphHopper block and the GTFS realtime
+ * block, as the YAML file carries them. The server port is a property of the embedded server.
+ */
+public class GraphHopperServerConfiguration {
 
-public class GraphHopperServerConfiguration extends Configuration implements GraphHopperBundleConfiguration {
+    private final GraphHopperConfig graphhopper;
+    private final RealtimeConfiguration gtfsRealtime;
 
-    @NotNull
-    @JsonProperty
-    private final GraphHopperConfig graphhopper = new GraphHopperConfig();
-
-    @JsonProperty
-    private final RealtimeConfiguration gtfsRealtime = new RealtimeConfiguration();
-
-    public GraphHopperServerConfiguration() {
+    public GraphHopperServerConfiguration(GraphHopperConfig graphhopper, RealtimeConfiguration gtfsRealtime) {
+        this.graphhopper = graphhopper;
+        this.gtfsRealtime = gtfsRealtime;
     }
 
-    @Override
     public GraphHopperConfig getGraphHopperConfiguration() {
         return graphhopper;
     }
 
-    @Override
     public RealtimeConfiguration gtfsrealtime() {
         return gtfsRealtime;
     }

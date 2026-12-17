@@ -19,38 +19,37 @@ package com.graphhopper.application.resources;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.graphhopper.GHResponse;
-import com.graphhopper.application.GraphHopperApplication;
 import com.graphhopper.application.GraphHopperServerConfiguration;
-import com.graphhopper.application.util.GraphHopperServerTestConfiguration;
+import com.graphhopper.application.util.HttpTarget.Response;
+import com.graphhopper.application.util.SpringAppExtension;
+import com.graphhopper.application.util.SpringExtensionsSupport;
 import com.graphhopper.config.Profile;
 import com.graphhopper.resources.InfoResource;
 import com.graphhopper.routing.TestProfiles;
 import com.graphhopper.util.Helper;
-import io.dropwizard.testing.junit5.DropwizardAppExtension;
-import io.dropwizard.testing.junit5.DropwizardExtensionsSupport;
+import java.io.File;
+import java.util.Collections;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import jakarta.ws.rs.core.Response;
-import java.io.File;
-import java.util.Collections;
-
+import com.graphhopper.application.util.HttpTarget;
 import static com.graphhopper.application.util.TestUtils.clientTarget;
+import static com.graphhopper.application.util.TestUtils.serverConfiguration;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Tests the entire app, not the resource, so that the plugging-together
  * of stuff (which is different for PT than for the rest) is under test, too.
  */
-@ExtendWith(DropwizardExtensionsSupport.class)
+@ExtendWith(SpringExtensionsSupport.class)
 public class PtRouteResourceTripBasedTest {
     private static final String DIR = "./target/gtfs-app-gh/";
-    public static final DropwizardAppExtension<GraphHopperServerConfiguration> app = new DropwizardAppExtension<>(GraphHopperApplication.class, createConfig());
+    public static final SpringAppExtension app = new SpringAppExtension(createConfig());
 
     private static GraphHopperServerConfiguration createConfig() {
-        GraphHopperServerConfiguration config = new GraphHopperServerTestConfiguration();
+        GraphHopperServerConfiguration config = serverConfiguration();
         config.getGraphHopperConfiguration().
                 putObject("datareader.file", "../reader-gtfs/files/beatty.osm").
                 putObject("gtfs.file", "../reader-gtfs/files/sample-feed").

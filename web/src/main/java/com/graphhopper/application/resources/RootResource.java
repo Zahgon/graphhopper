@@ -18,17 +18,18 @@
 
 package com.graphhopper.application.resources;
 
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.UriBuilder;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-@Path("/")
+import java.net.URI;
+
+@RestController
 public class RootResource {
 
-    @GET
-    public Response redirectToWebapp() {
-        return Response.seeOther(UriBuilder.fromPath("maps/").build()).build();
+    @GetMapping("/")
+    public ResponseEntity<Void> redirectToWebapp() {
+        return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/maps/")).build();
     }
-
 }

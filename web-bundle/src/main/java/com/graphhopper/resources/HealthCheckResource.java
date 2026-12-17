@@ -17,39 +17,39 @@
  */
 package com.graphhopper.resources;
 
-import com.codahale.metrics.health.HealthCheck;
-import com.codahale.metrics.health.HealthCheckRegistry;
-
+import com.graphhopper.GraphHopper;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.core.Response;
-import java.util.SortedMap;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
- * This is a public facing health check that runs all registered health checks.
- * Instead of providing details like the admin health check, this only returns OK/200 or UNHEALTHY/500.
+ * This is a public facing health check. Instead of providing details like an admin
+ * health endpoint, this only returns OK/200 or UNHEALTHY/500.
  *
  * @author Robin Boldt
  */
-@Path("health")
+@RestController
+@RequestMapping("health")
 public class HealthCheckResource {
 
-    private HealthCheckRegistry registry;
+    private final GraphHopper graphHopper;
 
     @Inject
-    public HealthCheckResource(HealthCheckRegistry registry) {
-        this.registry = registry;
+    public HealthCheckResource(GraphHopper graphHopper) {
+        this.graphHopper = graphHopper;
     }
 
-    @GET
-    public Response doGet() {
-        SortedMap<String, HealthCheck.Result> results = registry.runHealthChecks();
-        for (HealthCheck.Result result : results.values()) {
-            if (!result.isHealthy()) {
-                return Response.status(500).entity("UNHEALTHY").build();
-            }
+    @GetMapping(produces = MediaType.TEXT_PLAIN_VALUE)
+    public ResponseEntity<String> doGet() {
+        if (!graphHopper.getBaseGraph().getBounds().isValid()) {
+            return ResponseEntity.status(500).body("UNHEALTHY");
         }
-        return Response.ok("OK").build();
+        if (!graphHopper.getFullyLoaded()) {
+            return ResponseEntity.status(500).body("UNHEALTHY");
+        }
+        return ResponseEntity.ok("OK");
     }
 }

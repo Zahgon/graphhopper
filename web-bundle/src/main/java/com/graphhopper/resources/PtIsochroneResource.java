@@ -21,8 +21,6 @@ package com.graphhopper.resources;
 import com.conveyal.gtfs.model.Stop;
 import com.graphhopper.GraphHopperConfig;
 import com.graphhopper.gtfs.*;
-import com.graphhopper.http.GHLocationParam;
-import com.graphhopper.http.OffsetDateTimeParam;
 import com.graphhopper.isochrone.algorithm.ContourBuilder;
 import com.graphhopper.isochrone.algorithm.ReadableTriangulation;
 import com.graphhopper.json.Statement;
@@ -49,16 +47,24 @@ import org.locationtech.jts.triangulate.quadedge.QuadEdge;
 import org.locationtech.jts.triangulate.quadedge.QuadEdgeSubdivision;
 import org.locationtech.jts.triangulate.quadedge.Vertex;
 
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.web.bind.annotation.RestController;
+
 import jakarta.inject.Inject;
 import jakarta.validation.constraints.NotNull;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.MediaType;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.*;
 
 import static com.graphhopper.json.Statement.If;
 
-@Path("isochrone-pt")
+@RestController
+@ConditionalOnProperty(name = "gtfs.enabled", havingValue = "true")
+@RequestMapping("isochrone-pt")
 public class PtIsochroneResource {
 
     private static final double JTS_TOLERANCE = 0.00001;
@@ -87,17 +93,16 @@ public class PtIsochroneResource {
         public Info info = new Info();
     }
 
-    @GET
-    @Produces({MediaType.APPLICATION_JSON})
+    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public Response doGet(
-            @QueryParam("point") GHLocationParam sourceParam,
-            @QueryParam("time_limit") @DefaultValue("600") long seconds,
-            @QueryParam("reverse_flow") @DefaultValue("false") boolean reverseFlow,
-            @QueryParam("pt.earliest_departure_time") @NotNull OffsetDateTimeParam departureTimeParam,
-            @QueryParam("pt.blocked_route_types") @DefaultValue("0") int blockedRouteTypes,
-            @QueryParam("result") @DefaultValue("multipolygon") String format) {
-        Instant initialTime = departureTimeParam.get().toInstant();
-        GHLocation location = sourceParam.get();
+            @RequestParam("point") GHLocation sourceParam,
+            @RequestParam(name = "time_limit", defaultValue = "600") long seconds,
+            @RequestParam(name = "reverse_flow", defaultValue = "false") boolean reverseFlow,
+            @RequestParam("pt.earliest_departure_time") OffsetDateTime departureTimeParam,
+            @RequestParam(name = "pt.blocked_route_types", defaultValue = "0") int blockedRouteTypes,
+            @RequestParam(name = "result", defaultValue = "multipolygon") String format) {
+        Instant initialTime = departureTimeParam.toInstant();
+        GHLocation location = sourceParam;
 
         double targetZ = seconds * 1000;
 

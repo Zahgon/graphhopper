@@ -15,25 +15,29 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.UriInfo;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.web.bind.annotation.RestController;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-@Path("pt-mvt")
-@Singleton
+@RestController
+@ConditionalOnProperty(name = "gtfs.enabled", havingValue = "true")
+@Component
+@RequestMapping("pt-mvt")
 public class PtMVTResource {
 
     private static final Logger logger = LoggerFactory.getLogger(PtMVTResource.class);
-    private static final MediaType PBF = new MediaType("application", "x-protobuf");
+    private static final MediaType PBF = MediaType.parseMediaType("application/x-protobuf");
     private final GraphHopper graphHopper;
     private final GtfsStorage gtfsStorage;
     private final Map<ByteString, MatchResult> openLRCache = new ConcurrentHashMap<>();
@@ -45,16 +49,12 @@ public class PtMVTResource {
         this.gtfsStorage = gtfsStorage;
     }
 
-    @GET
-    @Path("{z}/{x}/{y}.mvt")
-    @Produces("application/x-protobuf")
-    public Response doGetXyz(
-            @Context HttpServletRequest httpReq,
-            @Context UriInfo uriInfo,
-            @PathParam("z") int zInfo,
-            @PathParam("x") int xInfo,
-            @PathParam("y") int yInfo,
-            @QueryParam(Parameters.Details.PATH_DETAILS) List<String> pathDetails) {
+    @GetMapping(value = "{z}/{x}/{y}.mvt", produces = "application/x-protobuf")
+    public ResponseEntity<byte[]> doGetXyz(
+            @PathVariable("z") int zInfo,
+            @PathVariable("x") int xInfo,
+            @PathVariable("y") int yInfo,
+            @RequestParam(name = Parameters.Details.PATH_DETAILS, required = false) List<String> pathDetails) {
 
         Coordinate nw = num2deg(xInfo, yInfo, zInfo);
         Coordinate se = num2deg(xInfo + 1, yInfo + 1, zInfo);
@@ -86,7 +86,7 @@ public class PtMVTResource {
                 }
             }
         });
-        return Response.ok(vectorTileEncoder.encode(), PBF).build();
+        return ResponseEntity.ok().contentType(PBF).body(vectorTileEncoder.encode());
     }
 
     Coordinate num2deg(int xInfo, int yInfo, int zoom) {

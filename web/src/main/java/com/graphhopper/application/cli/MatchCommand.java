@@ -22,92 +22,57 @@ import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import com.graphhopper.GraphHopper;
 import com.graphhopper.GraphHopperConfig;
 import com.graphhopper.ResponsePath;
-import com.graphhopper.application.GraphHopperServerConfiguration;
+import com.graphhopper.application.util.ServerConfigLoader;
 import com.graphhopper.gpx.GpxConversions;
 import com.graphhopper.jackson.Gpx;
 import com.graphhopper.matching.MapMatching;
 import com.graphhopper.matching.MatchResult;
 import com.graphhopper.matching.Observation;
 import com.graphhopper.util.*;
-import io.dropwizard.core.cli.ConfiguredCommand;
-import io.dropwizard.core.setup.Bootstrap;
-import net.sourceforge.argparse4j.inf.Argument;
+import net.sourceforge.argparse4j.ArgumentParsers;
+import net.sourceforge.argparse4j.inf.ArgumentParser;
 import net.sourceforge.argparse4j.inf.Namespace;
-import net.sourceforge.argparse4j.inf.Subparser;
 
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 
-public class MatchCommand extends ConfiguredCommand<GraphHopperServerConfiguration> {
+public class MatchCommand {
 
-    public MatchCommand() {
-        super("match", "map-match one or more gpx files");
-    }
-
-    @Override
-    public void configure(Subparser subparser) {
-        subparser.addArgument("gpx")
-                .type(File.class)
-                .required(true)
-                .nargs("+")
-                .help("GPX file");
-        subparser.addArgument("--file")
-                .required(true)
-                .help("application configuration file");
-        subparser.addArgument("--profile")
-                .type(String.class)
-                .required(true)
-                .help("profile to use for map-matching (must be configured in configuration file)");
-        subparser.addArgument("--instructions")
-                .type(String.class)
-                .required(false)
-                .setDefault("")
-                .help("Locale for instructions");
-        subparser.addArgument("--gps_accuracy")
-                .type(Integer.class)
-                .required(false)
-                .setDefault(40);
-        subparser.addArgument("--transition_probability_beta")
-                .type(Double.class)
-                .required(false)
-                .setDefault(2.0);
-    }
-
-    @Override
-    protected Argument addFileArgument(Subparser subparser) {
-        // Never called, but overridden for clarity:
-        // In this command, we want the configuration file parameter to be a named argument,
-        // not a positional argument, because the positional arguments are the gpx files,
-        // and we configure it up there ^^.
-        // Must be called "file" because superclass gets it by name.
-        throw new RuntimeException();
-    }
-
-    @Override
-    protected void run(Bootstrap<GraphHopperServerConfiguration> bootstrap, Namespace args, GraphHopperServerConfiguration configuration) {
-        GraphHopperConfig graphHopperConfiguration = configuration.getGraphHopperConfiguration();
+    public void run(String[] args) throws Exception {
+        ArgumentParser parser = ArgumentParsers.newFor("match").build()
+                .description("map-match one or more gpx files");
+        parser.addArgument("gpx").type(File.class).nargs("+").required(true).help("GPX file");
+        parser.addArgument("--file").required(true).help("application configuration file");
+        parser.addArgument("--profile").required(true).help("profile to use for map-matching (must be configured in configuration file)");
+        parser.addArgument("--instructions").setDefault("").help("Locale for instructions");
+        parser.addArgument("--gps_accuracy").type(Integer.class).setDefault(40);
+        parser.addArgument("--transition_probability_beta").type(Double.class).setDefault(2.0);
+        Namespace parsed = parser.parseArgs(args);
+        GraphHopperConfig graphHopperConfiguration = ServerConfigLoader.load(Path.of(parsed.getString("file")))
+                .configuration().getGraphHopperConfiguration();
 
         GraphHopper hopper = new GraphHopper().init(graphHopperConfiguration);
         hopper.importOrLoad();
 
         PMap hints = new PMap();
-        hints.putObject("profile", args.get("profile"));
+        hints.putObject("profile", parsed.get("profile"));
         MapMatching mapMatching = MapMatching.fromGraphHopper(hopper, hints);
-        mapMatching.setTransitionProbabilityBeta(args.getDouble("transition_probability_beta"));
-        mapMatching.setMeasurementErrorSigma(args.getInt("gps_accuracy"));
+        mapMatching.setTransitionProbabilityBeta(parsed.getDouble("transition_probability_beta"));
+        mapMatching.setMeasurementErrorSigma(parsed.getInt("gps_accuracy"));
 
         StopWatch importSW = new StopWatch();
         StopWatch matchSW = new StopWatch();
 
-        Translation tr = new TranslationMap().doImport().getWithFallBack(Helper.getLocale(args.getString("instructions")));
-        final boolean withRoute = !args.getString("instructions").isEmpty();
+        Translation tr = new TranslationMap().doImport().getWithFallBack(Helper.getLocale(parsed.getString("instructions")));
+        final boolean withRoute = !parsed.getString("instructions").isEmpty();
         XmlMapper xmlMapper = new XmlMapper();
 
-        for (File gpxFile : args.<File>getList("gpx")) {
+        for (File gpxFile : parsed.<File>getList("gpx")) {
             try {
                 importSW.start();
                 Gpx gpx = xmlMapper.readValue(gpxFile, Gpx.class);
@@ -151,5 +116,4 @@ public class MatchCommand extends ConfiguredCommand<GraphHopperServerConfigurati
         }
         System.out.println("gps import took:" + importSW.getSeconds() + "s, match took: " + matchSW.getSeconds());
     }
-
 }

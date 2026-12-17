@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.graphhopper.GraphHopper;
 import com.graphhopper.GraphHopperConfig;
 import com.graphhopper.config.Profile;
-import com.graphhopper.http.GHPointParam;
 import com.graphhopper.http.ProfileResolver;
 import com.graphhopper.isochrone.algorithm.ContourBuilder;
 import com.graphhopper.isochrone.algorithm.ShortestPathTree;
@@ -20,6 +19,7 @@ import com.graphhopper.storage.BaseGraph;
 import com.graphhopper.storage.index.LocationIndex;
 import com.graphhopper.storage.index.Snap;
 import com.graphhopper.util.*;
+import com.graphhopper.util.shapes.GHPoint;
 import org.hibernate.validator.constraints.Range;
 import org.locationtech.jts.geom.*;
 import org.slf4j.Logger;
@@ -27,11 +27,13 @@ import org.slf4j.LoggerFactory;
 
 import jakarta.inject.Inject;
 import jakarta.validation.constraints.NotNull;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.UriInfo;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.OptionalInt;
@@ -43,7 +45,8 @@ import static com.graphhopper.resources.RouteResource.removeLegacyParameters;
 import static com.graphhopper.routing.util.TraversalMode.EDGE_BASED;
 import static com.graphhopper.routing.util.TraversalMode.NODE_BASED;
 
-@Path("isochrone")
+@RestController
+@RequestMapping("isochrone")
 public class IsochroneResource {
 
     private static final Logger logger = LoggerFactory.getLogger(IsochroneResource.class);
@@ -65,23 +68,30 @@ public class IsochroneResource {
 
     public enum ResponseType {json, geojson}
 
-    @GET
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response doGet(
-            @Context UriInfo uriInfo,
-            @QueryParam("profile") String profileName,
-            @QueryParam("buckets") @Range(min = 1, max = 20) @DefaultValue("1") OptionalInt nBuckets,
-            @QueryParam("reverse_flow") @DefaultValue("false") boolean reverseFlow,
-            @QueryParam("point") @NotNull GHPointParam point,
-            @QueryParam("time_limit") @DefaultValue("600") OptionalLong timeLimitInSeconds,
-            @QueryParam("distance_limit") @DefaultValue("-1") OptionalLong distanceLimitInMeter,
-            @QueryParam("weight_limit") @DefaultValue("-1") OptionalLong weightLimit,
-            @QueryParam("type") @DefaultValue("json") ResponseType respType,
-            @QueryParam("tolerance") @DefaultValue("0") double toleranceInMeter,
-            @QueryParam("full_geometry") @DefaultValue("false") boolean fullGeometry) {
+    @GetMapping
+    public ResponseEntity<Object> doGet(
+            HttpServletRequest uriInfo,
+            @RequestParam(value = "profile", required = false) String profileName,
+            @RequestParam(name = "buckets", defaultValue = "1") OptionalInt nBuckets,
+            @RequestParam(name = "reverse_flow", defaultValue = "false") boolean reverseFlow,
+            @RequestParam(value = "point", required = false) GHPoint point,
+            @RequestParam(name = "time_limit", defaultValue = "600") OptionalLong timeLimitInSeconds,
+            @RequestParam(name = "distance_limit", defaultValue = "-1") OptionalLong distanceLimitInMeter,
+            @RequestParam(name = "weight_limit", defaultValue = "-1") OptionalLong weightLimit,
+            @RequestParam(name = "type", defaultValue = "json") String respType,
+            @RequestParam(name = "tolerance", defaultValue = "0") double toleranceInMeter,
+            @RequestParam(name = "full_geometry", defaultValue = "false") boolean fullGeometry) {
         StopWatch sw = new StopWatch().start();
+        if (point == null)
+            throw new IllegalArgumentException("query param point must not be null");
+        ResponseType responseType;
+        try {
+            responseType = ResponseType.valueOf(respType.toLowerCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("query param type must be one of [json, geojson]");
+        }
         PMap hintsMap = new PMap();
-        RouteResource.initHints(hintsMap, uriInfo.getQueryParameters());
+        RouteResource.initHints(hintsMap, uriInfo.getParameterMap());
         hintsMap.putObject(Parameters.CH.DISABLE, true);
         hintsMap.putObject(Parameters.Landmark.DISABLE, true);
 
@@ -97,7 +107,7 @@ public class IsochroneResource {
         BaseGraph graph = graphHopper.getBaseGraph();
         Weighting weighting = graphHopper.createWeighting(profile, hintsMap);
         BooleanEncodedValue inSubnetworkEnc = graphHopper.getEncodingManager().getBooleanEncodedValue(Subnetwork.key(profileName));
-        Snap snap = locationIndex.findClosest(point.get().lat, point.get().lon, new DefaultSnapFilter(weighting, inSubnetworkEnc));
+        Snap snap = locationIndex.findClosest(point.lat, point.lon, new DefaultSnapFilter(weighting, inSubnetworkEnc));
         if (!snap.isValid())
             throw new IllegalArgumentException("Point not found:" + point);
         QueryGraph queryGraph = QueryGraph.create(graph, snap);
@@ -135,7 +145,7 @@ public class IsochroneResource {
             if (fullGeometry) {
                 isochrones.add(isochrone);
             } else {
-                Polygon maxPolygon = heuristicallyFindMainConnectedComponent(isochrone, isochrone.getFactory().createPoint(new Coordinate(point.get().lon, point.get().lat)));
+                Polygon maxPolygon = heuristicallyFindMainConnectedComponent(isochrone, isochrone.getFactory().createPoint(new Coordinate(point.lon, point.lat)));
                 isochrones.add(isochrone.getFactory().createPolygon(((LinearRing) maxPolygon.getExteriorRing())));
             }
         }
@@ -144,7 +154,7 @@ public class IsochroneResource {
             JsonFeature feature = new JsonFeature();
             HashMap<String, Object> properties = new HashMap<>();
             properties.put("bucket", features.size());
-            if (respType == geojson) {
+            if (responseType == geojson) {
                 properties.put("copyrights", config.getCopyrights());
             }
             feature.setProperties(properties);
@@ -155,7 +165,7 @@ public class IsochroneResource {
 
         sw.stop();
         ObjectNode finalJson = null;
-        if (respType == geojson) {
+        if (responseType == geojson) {
             json.put("type", "FeatureCollection");
             json.putPOJO("features", features);
             finalJson = json;
@@ -169,8 +179,7 @@ public class IsochroneResource {
         }
 
         logger.info("took: " + sw.getSeconds() + ", visited nodes:" + shortestPathTree.getVisitedNodes());
-        return Response.ok(finalJson).header("X-GH-Took", "" + sw.getSeconds() * 1000).
-                build();
+        return ResponseEntity.ok().header("X-GH-Took", "" + sw.getSeconds() * 1000).body(finalJson);
     }
 
     private Polygon heuristicallyFindMainConnectedComponent(MultiPolygon multiPolygon, Point point) {

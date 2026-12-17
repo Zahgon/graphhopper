@@ -22,9 +22,10 @@ import com.graphhopper.GHRequest;
 import com.graphhopper.GHResponse;
 import com.graphhopper.ResponsePath;
 import com.graphhopper.api.GraphHopperWeb;
-import com.graphhopper.application.GraphHopperApplication;
 import com.graphhopper.application.GraphHopperServerConfiguration;
-import com.graphhopper.application.util.GraphHopperServerTestConfiguration;
+import com.graphhopper.application.util.HttpTarget.Response;
+import com.graphhopper.application.util.SpringAppExtension;
+import com.graphhopper.application.util.SpringExtensionsSupport;
 import com.graphhopper.config.CHProfile;
 import com.graphhopper.routing.TestProfiles;
 import com.graphhopper.routing.ev.RoadClass;
@@ -38,8 +39,8 @@ import com.graphhopper.util.Parameters;
 import com.graphhopper.util.details.PathDetail;
 import com.graphhopper.util.exceptions.PointOutOfBoundsException;
 import com.graphhopper.util.shapes.GHPoint;
-import io.dropwizard.testing.junit5.DropwizardAppExtension;
-import io.dropwizard.testing.junit5.DropwizardExtensionsSupport;
+import java.io.File;
+import java.util.*;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -47,15 +48,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import java.io.File;
-import java.util.*;
-
+import com.graphhopper.application.util.HttpEntity;
+import com.graphhopper.application.util.HttpTarget;
 import static com.graphhopper.application.resources.Util.getWithStatus;
 import static com.graphhopper.application.util.TestUtils.clientTarget;
 import static com.graphhopper.application.util.TestUtils.clientUrl;
+import static com.graphhopper.application.util.TestUtils.serverConfiguration;
 import static com.graphhopper.util.Instruction.FINISH;
 import static com.graphhopper.util.Instruction.REACHED_VIA;
 import static com.graphhopper.util.Parameters.NON_CH.MAX_NON_CH_POINT_DISTANCE;
@@ -64,7 +62,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * @author Peter Karich
  */
-@ExtendWith(DropwizardExtensionsSupport.class)
+@ExtendWith(SpringExtensionsSupport.class)
 public class RouteResourceTest {
 
     // for this test we use a non-standard profile name
@@ -76,10 +74,10 @@ public class RouteResourceTest {
     };
 
     private static final String DIR = "./target/andorra-gh/";
-    private static final DropwizardAppExtension<GraphHopperServerConfiguration> app = new DropwizardAppExtension<>(GraphHopperApplication.class, createConfig());
+    private static final SpringAppExtension app = new SpringAppExtension(createConfig());
 
     private static GraphHopperServerConfiguration createConfig() {
-        GraphHopperServerConfiguration config = new GraphHopperServerTestConfiguration();
+        GraphHopperServerConfiguration config = serverConfiguration();
         config.getGraphHopperConfiguration().
                 putObject("profiles_mapbox", mapboxResolver).
                 putObject("prepare.min_network_size", 0).
@@ -133,7 +131,7 @@ public class RouteResourceTest {
     @Test
     public void testBasicPostQuery() {
         String jsonStr = "{ \"profile\": \"my_car\", \"points\": [[1.536198,42.554851], [1.548128, 42.510071]] }";
-        JsonNode json = clientTarget(app, "/route").request().post(Entity.json(jsonStr), JsonNode.class);
+        JsonNode json = clientTarget(app, "/route").request().post(HttpEntity.json(jsonStr), JsonNode.class);
         JsonNode infoJson = json.get("info");
         assertFalse(infoJson.has("errors"));
         JsonNode path = json.get("paths").get(0);
@@ -144,7 +142,7 @@ public class RouteResourceTest {
 
         // we currently just ignore URL parameters in a POST request (not sure if this is a good or bad thing)
         jsonStr = "{\"points\": [[1.536198,42.554851], [1.548128, 42.510071]], \"profile\": \"my_car\" }";
-        json = clientTarget(app, "/route?vehicle=unknown&weighting=unknown").request().post(Entity.json(jsonStr), JsonNode.class);
+        json = clientTarget(app, "/route?vehicle=unknown&weighting=unknown").request().post(HttpEntity.json(jsonStr), JsonNode.class);
         assertFalse(json.get("info").has("errors"));
     }
 
@@ -168,7 +166,7 @@ public class RouteResourceTest {
     @Test
     public void testAcceptOnlyXmlButNoTypeParam() {
         JsonNode json = clientTarget(app, "/route?profile=my_car&point=42.554851,1.536198&point=42.510071,1.548128")
-                .request(MediaType.APPLICATION_XML).get(JsonNode.class);
+                .request("application/xml").get(JsonNode.class);
         JsonNode infoJson = json.get("info");
         assertFalse(infoJson.has("errors"));
     }
@@ -441,7 +439,7 @@ public class RouteResourceTest {
         String jsonStr = "{ \"points\": [[1.53285,42.511139], [1.532271,42.508165]], " +
                 "\"profile\": \"my_car\", " +
                 "\"point_hints\":[\"Avinguda Fiter i Rossell\",\"\"] }";
-        JsonNode json = clientTarget(app, "/route").request().post(Entity.json(jsonStr), JsonNode.class);
+        JsonNode json = clientTarget(app, "/route").request().post(HttpEntity.json(jsonStr), JsonNode.class);
         JsonNode path = json.get("paths").get(0);
         assertEquals(1590, path.get("distance").asDouble(), 2);
 
@@ -449,7 +447,7 @@ public class RouteResourceTest {
                 "\"profile\": \"my_car\", " +
                 "\"point_hints\":[\"Tunèl del Pont Pla\",\"\"], " +
                 "\"snap_preventions\": [\"tunnel\"] }";
-        json = clientTarget(app, "/route").request().post(Entity.json(jsonStr), JsonNode.class);
+        json = clientTarget(app, "/route").request().post(HttpEntity.json(jsonStr), JsonNode.class);
         path = json.get("paths").get(0);
         assertEquals(490, path.get("distance").asDouble(), 2);
     }

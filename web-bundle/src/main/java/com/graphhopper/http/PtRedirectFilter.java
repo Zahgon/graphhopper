@@ -15,38 +15,93 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-
 package com.graphhopper.http;
 
-import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.container.ContainerRequestFilter;
-import jakarta.ws.rs.container.PreMatching;
-import java.net.URI;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
 
-@PreMatching
-public class PtRedirectFilter implements ContainerRequestFilter {
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Requests for the public transport variants of /route and /isochrone (?vehicle=pt or
+ * ?profile=pt) are served by /route-pt and /isochrone-pt, exactly as the original forwarded
+ * them. The request is rewritten rather than forwarded, so the target controller sees the
+ * original query parameters unchanged.
+ */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE + 20)
+public class PtRedirectFilter extends OncePerRequestFilter {
+
     @Override
-    public void filter(ContainerRequestContext requestContext) {
-        if (shouldRedirect(requestContext)) {
-            if (requestContext.getUriInfo().getPath().equals("route")) {
-                URI forwardURI = requestContext.getUriInfo().getRequestUriBuilder().replacePath("/route-pt")
-                        .replaceQueryParam("vehicle")
-                        .replaceQueryParam("profile")
-                        .build();
-                requestContext.setRequestUri(forwardURI);
-            } else if (requestContext.getUriInfo().getPath().equals("isochrone")) {
-                URI forwardURI = requestContext.getUriInfo().getRequestUriBuilder().replacePath("/isochrone-pt")
-                        .replaceQueryParam("vehicle")
-                        .replaceQueryParam("profile")
-                        .build();
-                requestContext.setRequestUri(forwardURI);
-            }
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String path = request.getRequestURI();
+        boolean redirect = "pt".equals(request.getParameter("vehicle")) || "pt".equals(request.getParameter("profile"));
+        String target = "/route".equals(path) ? "/route-pt" : "/isochrone".equals(path) ? "/isochrone-pt" : null;
+        if (!redirect || target == null) {
+            chain.doFilter(request, response);
+            return;
         }
+        chain.doFilter(new PtRequest(request, target), response);
     }
 
-    private boolean shouldRedirect(ContainerRequestContext requestContext) {
-        String maybeVehicle = requestContext.getUriInfo().getQueryParameters().getFirst("vehicle");
-        String maybeProfile = requestContext.getUriInfo().getQueryParameters().getFirst("profile");
-        return "pt".equals(maybeVehicle) || "pt".equals(maybeProfile);
+    /** The same request served at the PT path, without the dispatching parameters. */
+    private static final class PtRequest extends HttpServletRequestWrapper {
+
+        private final String target;
+
+        private PtRequest(HttpServletRequest request, String target) {
+            super(request);
+            this.target = target;
+        }
+
+        private static boolean dispatching(String name) {
+            return "vehicle".equals(name) || "profile".equals(name);
+        }
+
+        @Override
+        public String getRequestURI() {
+            return target;
+        }
+
+        @Override
+        public String getServletPath() {
+            return target;
+        }
+
+        @Override
+        public StringBuffer getRequestURL() {
+            return new StringBuffer(target);
+        }
+
+        @Override
+        public String getParameter(String name) {
+            return dispatching(name) ? null : super.getParameter(name);
+        }
+
+        @Override
+        public String[] getParameterValues(String name) {
+            return dispatching(name) ? null : super.getParameterValues(name);
+        }
+
+        @Override
+        public Map<String, String[]> getParameterMap() {
+            Map<String, String[]> filtered = new LinkedHashMap<>();
+            super.getParameterMap().forEach((name, values) -> {
+                if (!dispatching(name)) {
+                    filtered.put(name, values);
+                }
+            });
+            return filtered;
+        }
     }
 }

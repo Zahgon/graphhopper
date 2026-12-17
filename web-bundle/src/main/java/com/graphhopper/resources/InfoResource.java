@@ -29,17 +29,18 @@ import org.locationtech.jts.geom.Envelope;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
-import jakarta.ws.rs.core.MediaType;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import java.util.*;
 
 /**
  * @author Peter Karich
  */
-@Path("info")
-@Produces(MediaType.APPLICATION_JSON)
+@RestController
+@RequestMapping("info")
 public class InfoResource {
 
     private final GraphHopperConfig config;
@@ -85,7 +86,7 @@ public class InfoResource {
         public String data_date;
     }
 
-    @GET
+    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public Info getInfo() {
         final Info info = new Info();
         info.bbox = new Envelope(baseGraph.getBounds().minLon, baseGraph.getBounds().maxLon, baseGraph.getBounds().minLat, baseGraph.getBounds().maxLat);

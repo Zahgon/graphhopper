@@ -17,33 +17,28 @@
  */
 package com.graphhopper.application.util;
 
-import io.dropwizard.core.Configuration;
-import io.dropwizard.testing.junit5.DropwizardAppExtension;
-
-import jakarta.ws.rs.client.WebTarget;
+import com.graphhopper.GraphHopperConfig;
+import com.graphhopper.application.GraphHopperServerConfiguration;
+import com.graphhopper.http.RealtimeConfiguration;
 
 /**
- * @author thomas aulinger
+ * Helpers shared by the web integration tests.
  */
-public class TestUtils {
+public final class TestUtils {
+
     private TestUtils() {
     }
 
-    public static WebTarget clientTarget(DropwizardAppExtension<? extends Configuration> app, String path) {
-        path = prefixPathWithSlash(path);
-        return app.client().target(clientUrl(app, path));
+    /** A server configuration carrying only what the test sets on it; ports are the extension's. */
+    public static GraphHopperServerConfiguration serverConfiguration() {
+        return new GraphHopperServerConfiguration(new GraphHopperConfig(), new RealtimeConfiguration());
     }
 
-    public static String clientUrl(DropwizardAppExtension<? extends Configuration> app, String path) {
-        path = prefixPathWithSlash(path);
-        return "http://localhost:" + app.getLocalPort() + path;
+    public static HttpTarget clientTarget(SpringAppExtension app, String path) {
+        return app.target(path);
     }
 
-    private static String prefixPathWithSlash(String path) {
-        if (!path.startsWith("/")) {
-            path = "/" + path;
-        }
-        return path;
+    public static String clientUrl(SpringAppExtension app, String path) {
+        return app.url(path);
     }
-
 }

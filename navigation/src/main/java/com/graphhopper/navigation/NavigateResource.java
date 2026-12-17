@@ -30,15 +30,19 @@ import com.graphhopper.util.shapes.GHPoint;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
 import jakarta.inject.Inject;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotNull;
-import jakarta.ws.rs.*;
-import jakarta.ws.rs.container.ContainerRequestContext;
-import jakarta.ws.rs.core.Context;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.UriInfo;
 import java.util.*;
 
 import static com.graphhopper.util.Parameters.Details.*;
@@ -56,7 +60,8 @@ import static com.graphhopper.util.Parameters.Routing.*;
  *
  * @author Robin Boldt
  */
-@Path("navigate")
+@RestController
+@RequestMapping("navigate")
 public class NavigateResource {
 
     private static final Logger logger = LoggerFactory.getLogger(NavigateResource.class);
@@ -79,23 +84,19 @@ public class NavigateResource {
         this.translationMap = translationMap;
     }
 
-    @GET
-    @Path("/directions/v5/gh/{profile}/{coordinatesArray : .+}")
-    @Produces({MediaType.APPLICATION_JSON})
-    public Response doGet(
-            @Context HttpServletRequest httpReq,
-            @Context UriInfo uriInfo,
-            @Context ContainerRequestContext rc,
-            @QueryParam("steps") @DefaultValue("false") boolean enableInstructions,
-            @QueryParam("voice_instructions") @DefaultValue("false") boolean voiceInstructions,
-            @QueryParam("banner_instructions") @DefaultValue("false") boolean bannerInstructions,
-            @QueryParam("roundabout_exits") @DefaultValue("false") boolean roundaboutExits,
-            @QueryParam("voice_units") @DefaultValue("metric") String voiceUnits,
-            @QueryParam("overview") @DefaultValue("simplified") String overview,
-            @QueryParam("geometries") @DefaultValue("polyline") String geometries,
-            @QueryParam("bearings") @DefaultValue("") String bearings,
-            @QueryParam("language") @DefaultValue("en") String localeStr,
-            @PathParam("profile") String mapboxProfile) {
+    @GetMapping("/directions/v5/gh/{profile}/{coordinatesArray:.+}")
+    public ResponseEntity<Object> doGet(
+            HttpServletRequest httpReq,
+            @RequestParam(name = "steps", defaultValue = "false") boolean enableInstructions,
+            @RequestParam(name = "voice_instructions", defaultValue = "false") boolean voiceInstructions,
+            @RequestParam(name = "banner_instructions", defaultValue = "false") boolean bannerInstructions,
+            @RequestParam(name = "roundabout_exits", defaultValue = "false") boolean roundaboutExits,
+            @RequestParam(name = "voice_units", defaultValue = "metric") String voiceUnits,
+            @RequestParam(name = "overview", defaultValue = "simplified") String overview,
+            @RequestParam(name = "geometries", defaultValue = "polyline") String geometries,
+            @RequestParam(name = "bearings", defaultValue = "") String bearings,
+            @RequestParam(name = "language", defaultValue = "en") String localeStr,
+            @PathVariable("profile") String mapboxProfile) {
 
         StopWatch sw = new StopWatch().start();
 
@@ -138,24 +139,20 @@ public class NavigateResource {
         if (ghResponse.hasErrors()) {
             logger.error(logStr + ", errors:" + ghResponse.getErrors());
             // Mapbox specifies 422 return type for input errors
-            return Response.status(422).entity(NavigateResponseConverter.convertFromGHResponseError(ghResponse)).
-                    header("X-GH-Took", "" + Math.round(took * 1000)).
-                    build();
+            return ResponseEntity.status(422).header("X-GH-Took", "" + Math.round(took * 1000)).
+                    body(NavigateResponseConverter.convertFromGHResponseError(ghResponse));
         } else {
             DistanceUtils.Unit unit = voiceUnits.equals("metric") ? DistanceUtils.Unit.METRIC : DistanceUtils.Unit.IMPERIAL;
             Locale locale = Helper.getLocale(localeStr);
             DistanceConfig config = new DistanceConfig(unit, translationMap, locale, graphHopper.getNavigationMode(ghProfile));
             logger.info(logStr);
-            return Response.ok(NavigateResponseConverter.convertFromGHResponse(ghResponse, translationMap, locale, config)).
-                    header("X-GH-Took", "" + Math.round(took * 1000)).
-                    build();
+            return ResponseEntity.ok().header("X-GH-Took", "" + Math.round(took * 1000)).
+                    body(NavigateResponseConverter.convertFromGHResponse(ghResponse, translationMap, locale, config));
         }
     }
 
-    @POST
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-    public Response doPost(@NotNull GHRequest request, @Context HttpServletRequest httpReq) {
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Object> doPost(@RequestBody @NotNull GHRequest request, HttpServletRequest httpReq) {
         StopWatch sw = new StopWatch().start();
 
         // do not use routing.snap_preventions_default here as they are not always good for navigation
@@ -203,9 +200,8 @@ public class NavigateResource {
         if (ghResponse.hasErrors()) {
             logger.error(logStr + ", errors:" + ghResponse.getErrors());
             // TODO Mapbox specifies 422 return type for input errors
-            return Response.status(422).entity(NavigateResponseConverter.convertFromGHResponseError(ghResponse)).
-                    header("X-GH-Took", "" + Math.round(took * 1000)).
-                    build();
+            return ResponseEntity.status(422).header("X-GH-Took", "" + Math.round(took * 1000)).
+                    body(NavigateResponseConverter.convertFromGHResponseError(ghResponse));
         } else {
             DistanceUtils.Unit unit;
             if (request.getHints().getString("voice_units", "metric").equals("metric")) {
@@ -216,9 +212,8 @@ public class NavigateResource {
 
             DistanceConfig config = new DistanceConfig(unit, translationMap, request.getLocale(), graphHopper.getNavigationMode(request.getProfile()));
             logger.info(logStr);
-            return Response.ok(NavigateResponseConverter.convertFromGHResponse(ghResponse, translationMap, request.getLocale(), config)).
-                    header("X-GH-Took", "" + Math.round(took * 1000)).
-                    build();
+            return ResponseEntity.ok().header("X-GH-Took", "" + Math.round(took * 1000)).
+                    body(NavigateResponseConverter.convertFromGHResponse(ghResponse, translationMap, request.getLocale(), config));
         }
     }
 
